@@ -47,6 +47,27 @@ A tool that runs any shell command gives an injected prompt everything the agent
 
 For tools exposed through the Model Context Protocol (MCP), see the [MCP Security Cheat Sheet](MCP_Security_Cheat_Sheet.md).
 
+#### Choosing an Isolation Boundary
+
+Minimize excess authority by choosing the narrowest isolation boundary that still lets the agent, tool, or application work.
+
+| Isolation | Open source foundation | What separates the tool from the host | Use for |
+| --- | --- | --- | --- |
+| Virtual machine | [QEMU](https://www.qemu.org/docs/master/system/security.html) with KVM | Guest kernel behind hardware virtualization. QEMU gives no isolation guarantee in emulation mode. | Tools that need a full or different operating system |
+| MicroVM | [Firecracker](https://github.com/firecracker-microvm/firecracker/blob/main/docs/design.md), [Kata Containers](https://github.com/kata-containers/kata-containers) | Guest kernel in a lightweight virtual machine | Shells, native binaries, and [untrusted or agent-written code](Docker_Security_Cheat_Sheet.md#stronger-isolation-with-vm-based-containers) |
+| User-space kernel | [CNCF gVisor](https://github.com/gvisor/gvisor/blob/master/g3doc/architecture_guide/security.md) | An application kernel that handles system calls and limits access to the host kernel | Linux tools that need more isolation than a container |
+| Container | [runc](https://github.com/opencontainers/runc) | Operating system controls on a [shared host kernel](Docker_Security_Cheat_Sheet.md#rule-0-keep-host-and-docker-up-to-date) | Trusted tools with operating system dependencies |
+| WebAssembly | [CNCF wasmCloud](https://wasmcloud.com/docs/kubernetes-operator/workload-security/) | By default, components cannot open files, make network connections, or call system APIs. The host grants specific interfaces. | Tools that call APIs or transform data and can compile to WebAssembly |
+| Isolate | [V8](https://v8.dev/docs/embed) | A separate JavaScript heap for each isolate, which can share one process. Use a [separate process for untrusted code](https://v8.dev/docs/untrusted-code-mitigations#sandbox-untrusted-execution-in-a-separate-process). | Small JavaScript tools |
+
+Every boundary still needs these controls around it:
+
+- Deny file and network access by default, then allow only the directories and hosts the tool needs.
+- Block internal and cloud metadata addresses. See the [Server-Side Request Forgery Prevention Cheat Sheet](Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md#deny-list-last-resort).
+- Apply the least privilege, quota, timeout, and credential rules in [Scoping Tools](#scoping-tools).
+- Validate each tool result before it returns to the model, as described in the [Output Validation Pipeline](#output-validation-pipeline).
+- Log tool calls outside the sandbox, and contain a tool that violates policy, as described in [Agent Monitoring](#agent-monitoring).
+
 #### Tool Authorization Middleware
 
 Enforce authorization in the execution component, outside the agent's context. Application logic or a policy engine must make the decision, never the model ([AISVS C9.5.3](https://github.com/OWASP/AISVS/blob/main/1.01/en/0x10-C09-Orchestration-and-Agentic-Action.md#c95-agent-authorization-delegation-and-continuous-enforcement)), and the policy decision point must be isolated from the agent's execution environment ([AISVS C5.2.5](https://github.com/OWASP/AISVS/blob/main/1.01/en/0x10-C05-Access-Control-and-Identity.md#c52-ai-resource-authorization--classification)). A `user_confirmed` flag is insufficient: the component must verify that the approval belongs to the current actor and exact tool call, remains valid, and has not already been consumed. Check and consume the approval in one atomic step immediately before execution so concurrent or repeated requests cannot reuse it. Changes to the target or parameters require new approval. Apply the [High-Impact Action Integrity Controls](#high-impact-action-integrity-controls) and the [Transaction Authorization Cheat Sheet](Transaction_Authorization_Cheat_Sheet.md). Fail closed for unknown tools or missing approval requirements.
