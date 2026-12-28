@@ -55,6 +55,7 @@ The LLM sees all tool descriptions from all connected servers in its context —
 ### 3. Sandbox and Isolate MCP Servers
 
 - Run local MCP servers in a sandbox that enforces minimal privileges and access to host resources, following the [MCP local-server guidance](https://modelcontextprotocol.io/docs/2026-07-28/tutorials/security/security_best_practices#local-mcp-server-compromise). A bare [`chroot`](https://man7.org/linux/man-pages/man2/chroot.2.html) is not a process sandbox.
+- If a local server can be compiled to WebAssembly, a WebAssembly runtime can supply the sandbox: a WebAssembly instance has [no raw access to system calls and can only use the interfaces it is explicitly linked with](https://docs.wasmtime.dev/security.html#webassembly-core). Grant only the directories and hosts the server needs, and keep the runtime patched. Servers that depend on a shell or native binaries need a container or virtual machine.
 - Restrict file system access to only required directories.
 - Disable network access unless explicitly needed.
 - Use [`stdio`](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio) for local MCP communication through the launched process's standard streams. This avoids a listening MCP endpoint; it does not restrict the server process's file system, network, or credential access.
